@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Postfach</title>
+
+  <rect x="101" y="106" width="822" height="822" rx="182" fill="#14373F" opacity=".16"/>
+  <rect x="100" y="96" width="824" height="824" rx="182" fill="#285966"/>
+  <path d="M239 455 490 283q18-13 36-1l257 166v258q0 26-26 26H265q-26 0-26-26Z" fill="#143C46"/>
+
+  <!-- A tilted sheet and its turned corner. -->
+  <path d="m321 366 289-50 71 50 42 233-356 61Z" fill="#F4F6EC"/>
+  <path d="m610 316 10 65 61-15Z" fill="#A3C3BE"/>
+
+  <!-- Three overlapping folds shape the open envelope. -->
+  <path d="m222 437 276 155q14 8 28 0l276-155v267q0 26-26 26H248q-26 0-26-26Z" fill="#80B7BD"/>
+  <path d="m222 437 280 160-272 126q-8-7-8-19Z" fill="#A7D1CF"/>
+  <path d="M802 437v267q0 12-8 19L522 597Z" fill="#71A8AF"/>
+  <path d="m229 721 267-158q16-10 33 0l266 158q-7 9-21 9H250q-14 0-21-9Z" fill="#C5E1DA"/>
+</svg>
