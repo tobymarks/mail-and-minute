@@ -2,13 +2,24 @@ import Foundation
 import Testing
 @testable import MailMinuteAccount
 
-private final class TestStore: RefreshTokenStore, @unchecked Sendable {
+private final class TestStore: SessionStore, @unchecked Sendable {
     private let lock = NSLock()
-    private var token: String?
-    init(_ token: String? = nil) { self.token = token }
-    func read() -> String? { lock.withLock { token } }
-    func save(_ token: String) { lock.withLock { self.token = token } }
-    func remove() { lock.withLock { token = nil } }
+    private var session: StoredSession?
+    init(_ token: String? = nil) { self.session = token.map { StoredSession(refreshToken: $0) } }
+    func read() -> StoredSession? { lock.withLock { session } }
+    func start(_ session: StoredSession) { lock.withLock { self.session = session } }
+    func rotate(_ session: StoredSession, replacing previous: StoredSession) throws {
+        try lock.withLock {
+            guard self.session?.revision == previous.revision else { throw AccountError.signInRequired }
+            self.session = session
+        }
+    }
+    func remove(_ session: StoredSession) throws {
+        try lock.withLock {
+            guard self.session?.revision == session.revision else { throw AccountError.signInRequired }
+            self.session = nil
+        }
+    }
 }
 
 private struct Reply: Sendable {
@@ -87,7 +98,8 @@ private func makeAccount(_ server: FakeServer, _ store: TestStore,
     }
     #expect(await intervals.list == [1, 1, 6])
     #expect(try await account.hasStoredSession())
-    #expect(store.read() == "sample+refresh")
+    #expect(store.read()?.refreshToken == "sample+refresh")
+    let namespace = try #require(try await account.cacheNamespace())
     let data = try await account.send(URLRequest(url: endpoint))
     #expect(String(decoding: data, as: UTF8.self) == "mail")
     let requests = await server.requests
@@ -102,11 +114,13 @@ private func makeAccount(_ server: FakeServer, _ store: TestStore,
     let restartedServer = FakeServer([rotated, Reply(200)])
     let restartedAccount = try makeAccount(restartedServer, store)
     _ = try await restartedAccount.send(URLRequest(url: endpoint))
-    #expect(store.read() == "new-refresh")
+    #expect(store.read()?.refreshToken == "new-refresh")
+    #expect(try await restartedAccount.cacheNamespace() == namespace)
     #expect(String(decoding: await restartedServer.requests[0].httpBody!, as: UTF8.self)
         .contains("refresh_token=sample%2Brefresh"))
     try await restartedAccount.signOut()
     #expect(try await !restartedAccount.hasStoredSession())
+    #expect(try await restartedAccount.cacheNamespace() == nil)
     await #expect(throws: AccountError.signInRequired) { try await restartedAccount.send(URLRequest(url: endpoint)) }
 }
 
@@ -154,4 +168,27 @@ private func makeAccount(_ server: FakeServer, _ store: TestStore,
     let server = FakeServer([tokenReply, Reply(429, headers: ["Retry-After": "11"])])
     let account = try makeAccount(server, TestStore("existing"))
     await #expect(throws: AccountError.throttled(11)) { try await account.send(URLRequest(url: endpoint)) }
+}
+
+@Test func sameRegistrationIsolatesInteractiveSignInsAndNetworkFailuresKeepTheNamespace() async throws {
+    let store = TestStore()
+    let alice = try makeAccount(FakeServer([challengeReply, tokenReply]), store)
+    try await alice.signIn { _ in }
+    let aliceNamespace = try #require(try await alice.cacheNamespace())
+    let offline = try makeAccount(FakeServer([]), store)
+    #expect(try await offline.cacheNamespace() == aliceNamespace)
+    await #expect(throws: URLError.self) { try await offline.send(URLRequest(url: endpoint)) }
+    #expect(try await offline.cacheNamespace() == aliceNamespace)
+
+    let rejected = try makeAccount(FakeServer([challengeReply, Reply(400, #"{"error":"authorization_declined"}"#)]), store)
+    await #expect(throws: AccountError.declined) { try await rejected.signIn { _ in } }
+    #expect(try await offline.cacheNamespace() == aliceNamespace)
+    let bob = try makeAccount(FakeServer([challengeReply, tokenReply]), store)
+    try await bob.signIn { _ in }
+    let bobNamespace = try #require(try await bob.cacheNamespace())
+    #expect(aliceNamespace != bobNamespace)
+    await #expect(throws: AccountError.signInRequired) { try await alice.cacheNamespace() }
+    await #expect(throws: AccountError.signInRequired) { try await alice.send(URLRequest(url: endpoint)) }
+    try await alice.signOut()
+    #expect(try await bob.cacheNamespace() == bobNamespace)
 }

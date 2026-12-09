@@ -10,11 +10,11 @@ struct WorkspaceTests {
     @Test func demoIsUsableWithoutCredentials() async throws {
         let model = Workspace(now: now)
         #expect(model.isDemo)
-        let first = try #require(model.mailID)
-        try await model.read(first)
-        #expect(model.details[first]?.body.isEmpty == false)
+        let first = try #require(model.inbox.selection)
+        try await model.inbox.read(first)
+        #expect(model.inbox.detail?.body.isEmpty == false)
         #expect(model.selectedEvent != nil)
-        #expect(model.nextLink == nil)
+        #expect(!model.inbox.hasMore)
     }
 
     @Test func requestingRoomUpdatesTheDemoSchedule() async throws {

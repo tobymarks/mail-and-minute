@@ -2,10 +2,10 @@ import Foundation
 
 /// The transport supplies authorization and throws for unsuccessful HTTP responses.
 public struct GraphMailClient: Sendable {
-    private let transport: @Sendable (URLRequest) async throws -> Data
-    private static let base = URL(string: "https://graph.microsoft.com/v1.0/me")!
-    private static let summaryFields = "id,subject,from,receivedDateTime,bodyPreview,isRead"
-    private static let immutableID = #"IdType="ImmutableId""#
+    let transport: @Sendable (URLRequest) async throws -> Data
+    static let base = URL(string: "https://graph.microsoft.com/v1.0/me")!
+    static let summaryFields = "id,subject,from,receivedDateTime,bodyPreview,isRead,changeKey"
+    static let immutableID = #"IdType="ImmutableId""#
 
     public init(transport: @escaping @Sendable (URLRequest) async throws -> Data) {
         self.transport = transport
@@ -77,20 +77,20 @@ public struct GraphMailClient: Sendable {
         _ = try await transport(request)
     }
 
-    private func messageURL(_ id: String) throws -> URL {
+    func messageURL(_ id: String, inboxOnly: Bool = false) throws -> URL {
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
         guard !id.isEmpty, id != ".", id != "..",
               let encoded = id.addingPercentEncoding(withAllowedCharacters: allowed),
               var parts = URLComponents(url: Self.base, resolvingAgainstBaseURL: false) else {
             throw MailClientError.invalidMessageID
         }
-        parts.percentEncodedPath += "/messages/" + encoded
+        parts.percentEncodedPath += (inboxOnly ? "/mailFolders/inbox/messages/" : "/messages/") + encoded
         guard let url = parts.url else { throw MailClientError.invalidMessageID }
         return url
     }
 
     // The paging token is opaque. Preserve its encoding and validate the origin before authorizing a request.
-    private func validatedPageURL(_ url: URL) throws -> URL {
+    func validatedPageURL(_ url: URL) throws -> URL {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.scheme?.lowercased() == "https", parts.host?.lowercased() == "graph.microsoft.com",
               parts.port == nil || parts.port == 443, parts.user == nil, parts.password == nil,
@@ -100,7 +100,7 @@ public struct GraphMailClient: Sendable {
         return url
     }
 
-    private static func decoder() -> JSONDecoder {
+    static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
@@ -136,23 +136,24 @@ private struct GraphInboxPage: Decodable {
     }
 }
 
-private struct GraphMessage: Decodable {
+struct GraphMessage: Decodable {
     let id: String
     let subject: String?
-    let from: Recipient?
+    fileprivate let from: Recipient?
     let receivedDateTime: Date
     let isRead: Bool
     let bodyPreview: String?
-    let body: MessageBody?
-    let toRecipients: [Recipient]?
-    let replyTo: [Recipient]?
+    let changeKey: String?
+    fileprivate let body: MessageBody?
+    fileprivate let toRecipients: [Recipient]?
+    fileprivate let replyTo: [Recipient]?
 
     var summary: MailSummary {
         let sender = from?.emailAddress
         return MailSummary(
             id: id, subject: subject ?? "", senderName: sender?.name ?? sender?.address ?? "",
             senderAddress: sender?.address ?? "", receivedAt: receivedDateTime,
-            preview: bodyPreview ?? "", isRead: isRead
+            preview: bodyPreview ?? "", isRead: isRead, changeKey: changeKey
         )
     }
 }

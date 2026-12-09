@@ -3,10 +3,11 @@ import Foundation
 /// A single organizational account in the Microsoft 365 worldwide cloud.
 public actor MicrosoftAccount {
     private let identity: MicrosoftIdentity
-    private let store: any RefreshTokenStore
+    private let store: any SessionStore
     private let sleep: @Sendable (TimeInterval) async throws -> Void
     private var access: (value: String, expiry: Date)?
     private var refresh: Task<String, Error>?
+    private var boundNamespace: UUID?
     private var sessionID = UUID()
     private var signInAttempt = UUID()
 
@@ -17,14 +18,25 @@ public actor MicrosoftAccount {
                   sleep: { try await Task.sleep(for: .seconds($0)) })
     }
 
-    init(identity: MicrosoftIdentity, store: any RefreshTokenStore,
+    init(identity: MicrosoftIdentity, store: any SessionStore,
          sleep: @escaping @Sendable (TimeInterval) async throws -> Void) {
         self.identity = identity
         self.store = store
         self.sleep = sleep
     }
 
-    public func hasStoredSession() throws -> Bool { try store.read() != nil }
+    public func hasStoredSession() throws -> Bool { try cacheNamespace() != nil }
+
+    /// The local cache belongs to one interactive sign-in, across restarts and token rotation.
+    /// A signed-out installation has no namespace. Reading it never contacts Microsoft.
+    public func cacheNamespace() throws -> UUID? { try currentSession()?.namespace }
+
+    private func currentSession() throws -> StoredSession? {
+        guard let stored = try store.read() else { return nil }
+        if let boundNamespace, boundNamespace != stored.namespace { throw AccountError.signInRequired }
+        boundNamespace = stored.namespace
+        return stored
+    }
 
     public func signIn(onChallenge: @Sendable (DeviceChallenge) async -> Void) async throws {
         let attempt = UUID()
@@ -47,7 +59,7 @@ public actor MicrosoftAccount {
                         "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": device.device_code,
                     ])
                     try checkAttempt(attempt)
-                    try commit(token, fallback: nil)
+                    try commit(token, previous: nil)
                     sessionID = UUID()
                     refresh?.cancel()
                     refresh = nil
@@ -67,7 +79,9 @@ public actor MicrosoftAccount {
 
     /// Ends the local session and removes its keychain item. Browser sessions are managed by Microsoft.
     public func signOut() throws {
-        try store.remove()
+        if let stored = try store.read(), boundNamespace == nil || boundNamespace == stored.namespace {
+            try store.remove(stored)
+        }
         sessionID = UUID()
         signInAttempt = UUID()
         access = nil
@@ -118,24 +132,24 @@ public actor MicrosoftAccount {
     }
 
     private func accessToken() async throws -> String {
+        guard let previous = try currentSession() else { throw AccountError.signInRequired }
         if let access, access.expiry.timeIntervalSinceNow > 60 { return access.value }
         if let refresh { return try await refresh.value }
-        guard let previous = try store.read() else { throw AccountError.signInRequired }
         let session = sessionID
         let task = Task {
             defer { if sessionID == session { refresh = nil } }
             do {
                 let token: TokenResponse = try await identity.request("token", [
-                    "grant_type": "refresh_token", "refresh_token": previous, "scope": MicrosoftIdentity.scopes,
+                    "grant_type": "refresh_token", "refresh_token": previous.refreshToken, "scope": MicrosoftIdentity.scopes,
                 ])
                 guard sessionID == session else { throw CancellationError() }
                 try Task.checkCancellation()
-                try commit(token, fallback: previous)
+                try commit(token, previous: previous)
                 return token.access_token
             } catch let failure as IdentityFailure {
                 guard sessionID == session else { throw CancellationError() }
                 if failure.error == "invalid_grant" {
-                    try store.remove()
+                    try store.remove(previous)
                     access = nil
                 }
                 throw failure.accountError
@@ -145,10 +159,14 @@ public actor MicrosoftAccount {
         return try await task.value
     }
 
-    private func commit(_ token: TokenResponse, fallback: String?) throws {
+    private func commit(_ token: TokenResponse, previous: StoredSession?) throws {
         guard token.token_type.lowercased() == "bearer", !token.access_token.isEmpty, token.expires_in > 0,
-              let next = token.refresh_token ?? fallback, !next.isEmpty else { throw AccountError.invalidResponse }
-        try store.save(next)
+              let next = token.refresh_token ?? previous?.refreshToken, !next.isEmpty,
+              next.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { throw AccountError.invalidResponse }
+        let stored = StoredSession(namespace: previous?.namespace ?? UUID(), refreshToken: next)
+        if let previous { try store.rotate(stored, replacing: previous) }
+        else { try store.start(stored) }
+        boundNamespace = stored.namespace
         access = (token.access_token, Date().addingTimeInterval(TimeInterval(token.expires_in)))
     }
 }

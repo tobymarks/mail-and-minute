@@ -3,6 +3,7 @@ import Observation
 import MailMinuteAccount
 import MailMinuteCalendar
 import MailMinuteMail
+import MailMinuteStore
 
 enum SectionChoice: String, CaseIterable, Identifiable {
     case inbox = "Posteingang"
@@ -19,16 +20,14 @@ enum WorkspaceError: LocalizedError {
 @Observable @MainActor
 final class Workspace {
     var section: SectionChoice = .inbox
-    private(set) var mails: [MailSummary] = []
-    private(set) var details: [String: MailDetail] = [:]
+    private(set) var inbox: Inbox
+    private(set) var restoring: Bool
     private(set) var events: [CalendarEvent] = []
-    var mailID: String?
     var eventID: String?
     var notice: String?
     var feedback: String?
     private(set) var listError: String?
     var week: Date
-    private(set) var nextLink: URL?
     private(set) var loading = false
     private(set) var session = UUID()
     private(set) var isConnected = false
@@ -37,16 +36,20 @@ final class Workspace {
     @ObservationIgnored private var account: MicrosoftAccount?
     @ObservationIgnored private var sampleEvents: [CalendarEvent] = []
     @ObservationIgnored private var loadedWeek: Date?
-    @ObservationIgnored private var loadedMail = false
     @ObservationIgnored private var listRequest = UUID()
     @ObservationIgnored private let defaults: UserDefaults
     static let clientKey = "account.client"
     static let tenantKey = "account.tenant"
+    // This hint is only used to erase an orphaned directory. The Keychain authorizes opening it.
+    private static let cleanupKey = "account.cacheDirectory"
 
     init(now: Date = Date(), defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.week = now
-        loadDemo(now: now)
+        let hasRegistration = defaults.string(forKey: Self.clientKey) != nil
+        restoring = hasRegistration
+        inbox = Inbox(samples: hasRegistration ? [] : Demo.mail(now: now))
+        if !restoring { loadDemoCalendar(now: now) }
     }
 
     var interval: DateInterval {
@@ -55,11 +58,7 @@ final class Workspace {
 
     var selectedEvent: CalendarEvent? { events.first { $0.id == eventID } }
 
-    private func loadDemo(now: Date) {
-        let samples = Demo.mail(now: now)
-        mails = samples.map(\.summary)
-        details = Dictionary(uniqueKeysWithValues: samples.map { ($0.summary.id, $0) })
-        mailID = mails.first?.id
+    private func loadDemoCalendar(now: Date) {
         sampleEvents = Demo.events(now: now, calendar: calendar)
         showSampleWeek()
     }
@@ -75,51 +74,93 @@ final class Workspace {
     }
 
     func restore() async {
-        guard account == nil, let client = defaults.string(forKey: Self.clientKey) else { return }
-        let tenant = defaults.string(forKey: Self.tenantKey) ?? "organizations"
+        guard account == nil else { return }
+        defer { restoring = false }
         do {
-            let candidate = try MicrosoftAccount(clientID: client, tenantID: tenant)
-            let original = session
-            if try await candidate.hasStoredSession(), session == original {
-                activate(candidate)
+            if let client = defaults.string(forKey: Self.clientKey) {
+                let tenant = defaults.string(forKey: Self.tenantKey) ?? "organizations"
+                let candidate = try MicrosoftAccount(clientID: client, tenantID: tenant)
+                if let namespace = try await candidate.cacheNamespace() {
+                    try await connect(candidate, namespace: namespace)
+                    return
+                }
             }
+            try await removeOrphanedCache(except: nil)
+            defaults.removeObject(forKey: Self.clientKey)
+            defaults.removeObject(forKey: Self.tenantKey)
         } catch { notice = error.localizedDescription }
+        if restoring { useDemo() }
     }
 
     func signIn(client: String, tenant: String, onChallenge: @Sendable @escaping (DeviceChallenge) async -> Void) async throws {
         let candidate = try MicrosoftAccount(clientID: client, tenantID: tenant)
         try await candidate.signIn(onChallenge: onChallenge)
-        try Task.checkCancellation()
+        guard let namespace = try await candidate.cacheNamespace() else { throw AccountError.signInRequired }
+        do {
+            try await connect(candidate, namespace: namespace)
+        } catch {
+            // Only this fresh interactive session is rolled back; restored caches survive open errors.
+            try await candidate.signOut()
+            try await Task.detached { try MailStore.purge(namespace: namespace) }.value
+            throw error
+        }
         defaults.set(client, forKey: Self.clientKey)
         defaults.set(tenant, forKey: Self.tenantKey)
-        activate(candidate)
+    }
+
+    private func connect(_ candidate: MicrosoftAccount, namespace: UUID) async throws {
+        let original = session
+        try Task.checkCancellation()
+        try await removeOrphanedCache(except: namespace)
+        let store = try await Self.openStore(namespace: namespace)
+        try Task.checkCancellation()
+        guard session == original else { throw WorkspaceError.sessionChanged }
+        defaults.set(namespace.uuidString, forKey: Self.cleanupKey)
+        activate(candidate, inbox: Inbox(store: store, client: GraphMailClient(transport: candidate.send)))
+    }
+
+    private nonisolated static func openStore(namespace: UUID) async throws -> MailStore {
+        try MailStore(namespace: namespace)
+    }
+
+    private func removeOrphanedCache(except current: UUID?) async throws {
+        guard let raw = defaults.string(forKey: Self.cleanupKey),
+              let previous = UUID(uuidString: raw), previous != current else { return }
+        try await Task.detached { try MailStore.purge(namespace: previous) }.value
+        if defaults.string(forKey: Self.cleanupKey) == raw { defaults.removeObject(forKey: Self.cleanupKey) }
     }
 
     func signOut() async throws {
-        try await account?.signOut()
+        guard let account else { return }
+        try await account.signOut()
+        let previous = inbox
+        let cleanup = defaults.string(forKey: Self.cleanupKey)
         defaults.removeObject(forKey: Self.clientKey)
         defaults.removeObject(forKey: Self.tenantKey)
-        activate(nil)
-        week = Date()
-        loadDemo(now: Date())
+        useDemo()
+        try await previous.purge()
+        if defaults.string(forKey: Self.cleanupKey) == cleanup { defaults.removeObject(forKey: Self.cleanupKey) }
     }
 
-    private func activate(_ next: MicrosoftAccount?) {
+    private func useDemo() {
+        let now = Date()
+        week = now
+        activate(nil, inbox: Inbox(samples: Demo.mail(now: now)))
+        loadDemoCalendar(now: now)
+    }
+
+    private func activate(_ next: MicrosoftAccount?, inbox newInbox: Inbox) {
+        inbox.retire()
         account = next
+        inbox = newInbox
         isConnected = next != nil
         session = UUID()
         listRequest = UUID()
-        loadedMail = false
         loadedWeek = nil
-        nextLink = nil
         loading = false
-        mails = []
-        details = [:]
         events = []
         sampleEvents = []
-        mailID = nil
         eventID = nil
-        notice = nil
         feedback = nil
         listError = nil
     }
@@ -128,63 +169,35 @@ final class Workspace {
         week = offset == 0 ? Date() : calendar.date(byAdding: .weekOfYear, value: offset, to: week) ?? week
     }
 
-    func load(force: Bool = false, more: Bool = false) async {
+    func load(force: Bool = false) async {
+        if section == .inbox { await inbox.refresh(force: force); return }
         let request = UUID()
         listRequest = request
         listError = nil
         loading = false
-        guard let account else {
-            if section == .calendar { showSampleWeek() }
-            return
-        }
+        guard let account else { showSampleWeek(); return }
         let range = interval
-        if !force && !more && (section == .inbox ? loadedMail : loadedWeek == range.start) { return }
-        if section == .calendar && loadedWeek != range.start {
+        if !force && loadedWeek == range.start { return }
+        if loadedWeek != range.start {
             events.removeAll { $0.end <= range.start || $0.start >= range.end }
             reconcileEventSelection()
         }
-        let link = more ? nextLink : nil
-        if more && link == nil { return }
         loading = true
         defer { if listRequest == request { loading = false } }
         do {
-            switch section {
-            case .inbox:
-                let page = try await GraphMailClient(transport: account.send).inbox(nextLink: link)
-                try Task.checkCancellation()
-                guard listRequest == request, section == .inbox else { return }
-                if more {
-                    var existing = Set(mails.map(\.id))
-                    mails.append(contentsOf: page.messages.filter { existing.insert($0.id).inserted })
-                } else {
-                    mails = page.messages
-                    details.removeAll()
-                }
-                nextLink = page.nextLink
-                loadedMail = true
-                if !mails.contains(where: { $0.id == mailID }) { mailID = mails.first?.id }
-            case .calendar:
-                let result = try await CalendarGraphClient(send: account.send).events(from: range.start, to: range.end)
-                try Task.checkCancellation()
-                guard listRequest == request, section == .calendar, interval.start == range.start else { return }
-                events = result.sorted { $0.start < $1.start }
-                loadedWeek = range.start
-                reconcileEventSelection()
-            }
+            let client = CalendarGraphClient(send: account.send)
+            let result = try await client.events(from: range.start, to: range.end)
+            try Task.checkCancellation()
+            guard listRequest == request, section == .calendar, interval.start == range.start else { return }
+            events = result.sorted { $0.start < $1.start }
+            loadedWeek = range.start
+            reconcileEventSelection()
         } catch {
             if listRequest == request, !Task.isCancelled {
                 listError = error.localizedDescription
-                if section == .inbox ? !mails.isEmpty : !events.isEmpty { notice = error.localizedDescription }
+                if !events.isEmpty { notice = error.localizedDescription }
             }
         }
-    }
-
-    func read(_ id: String) async throws {
-        guard details[id] == nil, let account else { return }
-        let original = session
-        let detail = try await GraphMailClient(transport: account.send).message(id: id)
-        try Task.checkCancellation()
-        if session == original { details[id] = detail }
     }
 
     func send(to recipients: [String], subject: String, body: String, replyingTo: String?) async throws {

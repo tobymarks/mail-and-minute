@@ -11,21 +11,22 @@ Mail & Minute is a native macOS client for people who use an Exchange Online mai
 
 ## Technology decisions
 
-Swift 6, SwiftUI, AppKit for the application lifecycle, URLSession and macOS Keychain. Microsoft Graph v1.0 supplies the Exchange semantics. One native executable and three independent Swift modules keep the startup path small. The Mac talks directly to Microsoft. Initial platform assumptions are macOS 14+, one work or school account, Exchange Online in Microsoft's global cloud and a German interface.
+Swift 6, SwiftUI, AppKit for the application lifecycle, URLSession and macOS Keychain. Microsoft Graph v1.0 supplies the Exchange semantics. One native executable and four Swift modules keep the startup path small. The Mac talks directly to Microsoft. Initial platform assumptions are macOS 14+, one work or school account, Exchange Online in Microsoft's global cloud and a German interface.
 
 ## Roadmap
 
 | Milestone | Outcome | Acceptance |
 | --- | --- | --- |
 | Developer preview | Inbox, replies, plain-text compose, week agenda, invitations and resource requests | Contributors can build a Mac app, exercise the demo, and test the Graph contract with fixtures. Validate real invitation delivery and room acceptance in a test tenant. |
-| Daily mail | Per-account SQLite cache with FTS5, delta sync per folder, drafts, attachments, search, archive and sent mail | A warm launch can open a cached message offline. Apply updates, removals and invalidated delta tokens safely. A draft survives restart. |
+| Offline inbox (implemented) | Per-session SQLite summaries, previously opened bodies, FTS5 search and Graph inbox delta | Restart offline, find a message by body text, resume an interrupted refresh and remove deleted messages. |
+| Daily mail | Drafts, attachments, archive and sent mail; extend delta tracking to additional folders | A draft survives restart. Moving a message updates both affected folders. |
 | Daily calendar | Day/week grid, edit/cancel, time zones, series and exceptions, room directory and attendee availability | Rescheduling a recurring occurrence updates the correct guests and room. Surface conflicts, declines and policy limits. |
 | Public beta | System-browser sign-in with MSAL, managed-tenant testing, signed and notarized builds, accessibility and performance regression checks | Two independent tenants complete the workflow. VoiceOver and keyboard-only use cover compose, scheduling and account recovery. |
 
-For the first performance baseline, measure cold launch to interactive inbox separately from first network content. Measure warm open, peak memory and scroll responsiveness against a synthetic 10,000-message mailbox on a recorded Mac model and OS version. Proposed warm-start targets after persistent caching are under one second to a usable inbox and under 100 ms to display a cached message. These are engineering targets pending measurement.
+The store benchmark uses a generated 10,000-message inbox. Run `MAIL_MINUTE_BENCHMARK=1 swift test -c release --filter warmOpenAndSearchTenThousandMessages`. In a local release build on an Apple M3 with macOS 27.2.1 and Swift 6.4.2, the median of 21 samples with a warm filesystem cache was 2.6 ms to reopen the database and read the first 50 summaries, and 0.35 ms to run a prefix search and read its first 50 matches. Full application startup, peak memory and scroll responsiveness are separate measurements still to collect.
 
 ## Continuity and privacy
 
-Graph clients receive an authenticated transport from the executable. Mail and calendar modules own endpoint formats, pagination and conversion into UI models. The account module owns credentials and HTTP error handling. The UI owns view state, navigation and synthetic demo content. Message bodies and events in the preview are kept in process memory. Switching account context clears live data. The future disk cache needs per-user identity, schema migration and a tested purge path before rollout.
+Graph clients receive an authenticated transport from the executable. Mail and calendar modules own endpoint formats, pagination and conversion into UI models. The account module owns credentials and HTTP error handling. The UI owns view state, navigation and synthetic demo content. The store owns inbox rows, downloaded message bodies, the FTS5 index and the cursor for the last committed Graph page. A changed message version invalidates its cached body. During a full resync, previously seen messages remain available until the final page reconciles removals.
 
-The inbox uses a single list page per request. Calendar reads cover the visible week, including recurring instances returned by calendarView. For subsequent sync iterations, Graph delta provides per-folder mail changes and calendar changes over a bounded date range. [Message delta](https://learn.microsoft.com/en-us/graph/api/message-delta?view=graph-rest-1.0) · [Calendar delta](https://learn.microsoft.com/en-us/graph/api/event-delta?view=graph-rest-1.0)
+The Keychain stores a new random cache identifier alongside the refresh token on interactive sign-in. Token rotation preserves the identifier. On restart a matching Keychain session authorizes opening the database offline. Signing out erases that session's cache. Demo mail and calendar events stay in memory. Calendar reads cover the displayed week. [Message delta](https://learn.microsoft.com/en-us/graph/api/message-delta?view=graph-rest-1.0) · [SQLite FTS5](https://www.sqlite.org/fts5.html)

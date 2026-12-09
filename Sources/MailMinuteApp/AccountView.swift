@@ -21,8 +21,8 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Microsoft-365-Konto").font(.title2.bold())
             if model.isConnected {
-                Label("Mit Exchange Online verbunden", systemImage: "checkmark.circle")
-                Text("Beim Abmelden werden die lokal gespeicherte Anmeldung und die geladenen Kontodaten entfernt.")
+                Label("Microsoft-365-Konto eingerichtet", systemImage: "checkmark.circle")
+                Text("Beim Abmelden werden die Anmeldung, die gespeicherten Nachrichten und der lokale Suchindex von diesem Mac entfernt.")
                     .foregroundStyle(.secondary)
                 Button("Abmelden") {
                     Task {

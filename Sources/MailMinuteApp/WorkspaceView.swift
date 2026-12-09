@@ -22,6 +22,7 @@ private struct ListKey: Equatable {
 struct WorkspaceView: View {
     @Bindable var model: Workspace
     @State private var editor: Editor?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationSplitView {
@@ -50,7 +51,8 @@ struct WorkspaceView: View {
             .navigationSplitViewColumnWidth(min: 155, ideal: 182, max: 250)
         } content: {
             if model.section == .inbox {
-                InboxList(model: model)
+                InboxList(inbox: model.inbox)
+                    .id(model.session)
                     .navigationSplitViewColumnWidth(min: 245, ideal: 300, max: 430)
             } else {
                 AgendaList(model: model)
@@ -58,8 +60,8 @@ struct WorkspaceView: View {
             }
         } detail: {
             Group {
-                if model.section == .inbox, let id = model.mailID {
-                    MessageReader(model: model, id: id) { editor = .message($0) }
+                if model.section == .inbox, let id = model.inbox.selection {
+                    MessageReader(inbox: model.inbox, id: id) { editor = .message($0) }
                         .id(id)
                 } else if model.section == .calendar, let event = model.selectedEvent {
                     EventReader(model: model, event: event).id(event.id)
@@ -73,7 +75,7 @@ struct WorkspaceView: View {
             .toolbar {
                 ToolbarItemGroup {
                     Button { Task { await model.load(force: true) } } label: { Label("Aktualisieren", systemImage: "arrow.clockwise") }
-                        .disabled(model.loading).help("Aktualisieren (⌘R)")
+                        .disabled(model.section == .inbox ? model.inbox.syncing : model.loading).help("Aktualisieren (⌘R)")
                     Button {
                         editor = model.section == .inbox ? .message(nil) : .meeting
                     } label: {
@@ -108,19 +110,32 @@ struct WorkspaceView: View {
         .alert("Mail & Minute", isPresented: Binding(get: { model.notice != nil && editor == nil }, set: { if !$0 { model.notice = nil } })) {
             Button("OK") { model.notice = nil }
         } message: { Text(model.notice ?? "") }
+        .disabled(model.restoring)
+        .overlay {
+            if model.restoring { ProgressView("Lokales Postfach öffnen …").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8)) }
+        }
         .task { await model.restore() }
+        .task(id: "\(model.session)-\(scenePhase == .active)") {
+            guard model.isConnected else { return }
+            let inbox = model.inbox
+            guard scenePhase == .active else { inbox.pause(); return }
+            while !Task.isCancelled {
+                await inbox.refresh()
+                do { try await Task.sleep(for: .seconds(120)) } catch { return }
+            }
+        }
         .task(id: ListKey(session: model.session, section: model.section, start: model.interval.start)) {
-            await model.load()
+            if model.section == .calendar { await model.load() }
         }
     }
 }
 
 private struct InboxList: View {
-    @Bindable var model: Workspace
+    @Bindable var inbox: Inbox
 
     var body: some View {
-        List(selection: $model.mailID) {
-            ForEach(model.mails) { mail in
+        List(selection: $inbox.selection) {
+            ForEach(inbox.messages) { mail in
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         Text(mail.senderName.isEmpty ? mail.senderAddress : mail.senderName)
@@ -137,15 +152,38 @@ private struct InboxList: View {
                     Text(mail.preview).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                 }.padding(.vertical, 7).tag(mail.id)
             }
-            if model.nextLink != nil {
-                Button("Weitere Nachrichten laden") { Task { await model.load(more: true) } }.disabled(model.loading)
+            if inbox.hasMore {
+                Button("Weitere Nachrichten anzeigen") { Task { await inbox.showMore() } }
+            }
+        }
+        .searchable(text: $inbox.query, placement: .toolbar, prompt: "Posteingang durchsuchen")
+        .task(id: inbox.query) {
+            if !inbox.query.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            }
+            await inbox.refreshList()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let error = inbox.searchError ?? inbox.syncError {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(error).font(.caption).textSelection(.enabled)
+                    Button("Erneut versuchen") { Task { await inbox.refresh(force: true) } }.controlSize(.small)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.bar)
+            } else if inbox.syncing {
+                HStack { ProgressView().controlSize(.small); Text("Posteingang wird abgeglichen …").font(.caption) }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.bar)
             }
         }
         .overlay {
-            if model.mails.isEmpty {
-                if model.loading { ProgressView("Nachrichten laden …") }
-                else if let error = model.listError { FailedList(error: error, model: model) }
-                else { ContentUnavailableView("Posteingang leer", systemImage: "tray") }
+            if inbox.messages.isEmpty {
+                if !inbox.query.isEmpty {
+                    ContentUnavailableView("Keine Treffer", systemImage: "magnifyingglass",
+                                           description: Text("Durchsucht werden lokal gespeicherte Nachrichten."))
+                } else if inbox.syncError != nil || inbox.searchError != nil {
+                    ContentUnavailableView("Keine lokalen Nachrichten", systemImage: "tray")
+                } else if !inbox.syncing {
+                    ContentUnavailableView("Posteingang leer", systemImage: "tray")
+                }
             }
         }
         .navigationTitle("Posteingang")
@@ -165,7 +203,7 @@ private struct FailedList: View {
 }
 
 private struct MessageReader: View {
-    var model: Workspace
+    var inbox: Inbox
     let id: String
     let reply: (MailDetail) -> Void
     @State private var error: String?
@@ -173,7 +211,7 @@ private struct MessageReader: View {
 
     var body: some View {
         Group {
-            if let mail = model.details[id] {
+            if let mail = inbox.detail, mail.summary.id == id {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(mail.summary.subject.isEmpty ? "(Ohne Betreff)" : mail.summary.subject)
@@ -199,9 +237,9 @@ private struct MessageReader: View {
                 } description: { Text(error) } actions: { Button("Erneut versuchen") { retry += 1 } }
             } else { ProgressView("Nachricht laden …") }
         }
-        .task(id: "\(model.session)-\(id)-\(retry)-\(model.details[id] == nil)") {
+        .task(id: "\(ObjectIdentifier(inbox))-\(id)-\(retry)-\(inbox.readerVersion)") {
             error = nil
-            do { try await model.read(id) }
+            do { try await inbox.read(id) }
             catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
     }

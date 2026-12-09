@@ -10,13 +10,16 @@ let package = Package(
         .target(name: "MailMinuteAccount"),
         .target(name: "MailMinuteMail"),
         .target(name: "MailMinuteCalendar"),
+        .systemLibrary(name: "CSQLite"),
+        .target(name: "MailMinuteStore", dependencies: ["CSQLite", "MailMinuteMail"]),
         .executableTarget(
             name: "MailMinuteApp",
-            dependencies: ["MailMinuteAccount", "MailMinuteMail", "MailMinuteCalendar"]
+            dependencies: ["MailMinuteAccount", "MailMinuteMail", "MailMinuteCalendar", "MailMinuteStore"]
         ),
         .testTarget(name: "MailMinuteAccountTests", dependencies: ["MailMinuteAccount"]),
         .testTarget(name: "MailMinuteMailTests", dependencies: ["MailMinuteMail"]),
         .testTarget(name: "MailMinuteCalendarTests", dependencies: ["MailMinuteCalendar"]),
-        .testTarget(name: "MailMinuteAppTests", dependencies: ["MailMinuteApp"])
+        .testTarget(name: "MailMinuteStoreTests", dependencies: ["MailMinuteStore", "MailMinuteMail"]),
+        .testTarget(name: "MailMinuteAppTests", dependencies: ["MailMinuteApp", "MailMinuteStore", "MailMinuteMail", "MailMinuteAccount"])
     ]
 )
