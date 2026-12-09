@@ -147,13 +147,13 @@ public actor MailStore {
     }
 
     public func cursor() throws -> URL? {
-        let state = try syncState(in: db)
+        let state = try Self.syncState(in: db)
         guard let text = state.cursor else { return nil }
         guard let url = URL(string: text), url.scheme != nil else { throw MailStoreError.invalidData }
         return url
     }
 
-    private func syncState(in db: SQLite) throws -> (cursor: String?, rebuilding: Bool) {
+    private static func syncState(in db: SQLite) throws -> (cursor: String?, rebuilding: Bool) {
         let state = try db.prepare("SELECT cursor, rebuilding FROM sync_state WHERE id = 1")
         guard try state.step() else { throw MailStoreError.invalidData }
         return (state.text(0), state.integer(1) != 0)
@@ -163,7 +163,7 @@ public actor MailStore {
     public func reset(expected: URL?) throws {
         let db = try db
         try db.transaction {
-            guard try syncState(in: db).cursor == expected?.absoluteString else { throw MailStoreError.cursorChanged }
+            guard try Self.syncState(in: db).cursor == expected?.absoluteString else { throw MailStoreError.cursorChanged }
             try db.execute("UPDATE messages SET seen = 0; UPDATE sync_state SET cursor = NULL, rebuilding = 1 WHERE id = 1")
         }
     }
@@ -172,7 +172,7 @@ public actor MailStore {
     public func apply(_ page: InboxDeltaPage, expected: URL?) throws {
         let db = try db
         try db.transaction {
-            let state = try syncState(in: db)
+            let state = try Self.syncState(in: db)
             guard state.cursor == expected?.absoluteString else { throw MailStoreError.cursorChanged }
             let unchanged = try db.prepare("UPDATE messages SET seen = 1 WHERE message_id = ? AND change_key = ?")
             let remove = try db.prepare("DELETE FROM messages WHERE message_id = ?")
