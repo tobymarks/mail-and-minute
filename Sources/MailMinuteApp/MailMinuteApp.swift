@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 
 @main
-struct PostfachApp: App {
+struct MailMinuteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = Workspace()
 
     var body: some Scene {
-        Window("Postfach", id: "workspace") {
+        Window("Mail & Minute", id: "workspace") {
             WorkspaceView(model: model)
                 .environment(\.locale, Locale(identifier: "de"))
         }

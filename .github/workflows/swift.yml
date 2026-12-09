@@ -10,4 +10,4 @@ jobs:
       - run: swift --version
       - run: swift test
       - run: ./Scripts/build-app.sh
-      - run: codesign --verify --strict .build/Postfach.app
+      - run: codesign --verify --strict ".build/Mail & Minute.app"

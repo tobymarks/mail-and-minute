@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-import PostfachCalendar
-@testable import PostfachApp
+import MailMinuteCalendar
+@testable import MailMinuteApp
 
 @MainActor
 struct WorkspaceTests {

@@ -1,6 +1,6 @@
 import Foundation
-import PostfachCalendar
-import PostfachMail
+import MailMinuteCalendar
+import MailMinuteMail
 
 enum Demo {
     static func mail(now: Date) -> [MailDetail] {
@@ -14,7 +14,7 @@ enum Demo {
             let summary = MailSummary(id: "sample-\(index)", subject: item.2, senderName: item.0,
                                       senderAddress: item.1, receivedAt: now.addingTimeInterval(-Double(index * 4500 + 420)),
                                       preview: item.3, isRead: index > 1)
-            return MailDetail(summary: summary, body: item.4, recipients: ["postfach@example.org"])
+            return MailDetail(summary: summary, body: item.4, recipients: ["demo@example.org"])
         }
     }
 

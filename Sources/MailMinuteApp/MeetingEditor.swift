@@ -1,4 +1,4 @@
-import PostfachCalendar
+import MailMinuteCalendar
 import SwiftUI
 
 struct MeetingEditor: View {
@@ -108,7 +108,7 @@ struct MeetingEditor: View {
         invalidateCheck()
         let slot = fields.slot
         guard model.session == session else {
-            roomStatus = PostfachError.sessionChanged.localizedDescription
+            roomStatus = WorkspaceError.sessionChanged.localizedDescription
             return
         }
         guard MeetingFields.validAddress(slot.room) else {
@@ -136,7 +136,7 @@ struct MeetingEditor: View {
     private func submit() {
         guard !saving else { return }
         guard session == model.session else {
-            submissionError = PostfachError.sessionChanged.localizedDescription
+            submissionError = WorkspaceError.sessionChanged.localizedDescription
             return
         }
         if let message = fields.validationError {
@@ -156,7 +156,7 @@ struct MeetingEditor: View {
         Task {
             defer { saving = false }
             do {
-                guard model.session == session else { throw PostfachError.sessionChanged }
+                guard model.session == session else { throw WorkspaceError.sessionChanged }
                 try await model.create(draft)
                 dismiss()
             } catch {

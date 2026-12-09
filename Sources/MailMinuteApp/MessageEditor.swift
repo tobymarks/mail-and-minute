@@ -1,5 +1,5 @@
 import SwiftUI
-import PostfachMail
+import MailMinuteMail
 
 struct MessageEditor: View {
     var model: Workspace
@@ -60,7 +60,7 @@ struct MessageEditor: View {
 
     private func submit() {
         guard !sending else { return }
-        guard originalSession == model.session else { problem = PostfachError.sessionChanged.localizedDescription; return }
+        guard originalSession == model.session else { problem = WorkspaceError.sessionChanged.localizedDescription; return }
         guard original != nil || recipients.allSatisfy({ address in
             let parts = address.split(separator: "@", omittingEmptySubsequences: false)
             return parts.count == 2 && parts.allSatisfy { !$0.isEmpty } && !address.contains(where: \.isWhitespace)
@@ -70,7 +70,7 @@ struct MessageEditor: View {
         Task {
             defer { sending = false }
             do {
-                guard originalSession == model.session else { throw PostfachError.sessionChanged }
+                guard originalSession == model.session else { throw WorkspaceError.sessionChanged }
                 try await model.send(to: recipients, subject: subject, body: bodyText, replyingTo: original?.summary.id)
                 model.feedback = model.isDemo ? "Der Versand wurde im Demokonto simuliert." : "Microsoft 365 hat die Nachricht zum Versand angenommen."
                 dismiss()

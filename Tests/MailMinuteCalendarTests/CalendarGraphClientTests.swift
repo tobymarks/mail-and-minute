@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import PostfachCalendar
+@testable import MailMinuteCalendar
 
 private let start = Date(timeIntervalSince1970: 1_798_790_400) // 2027-01-01 08:00 UTC
 private let end = start.addingTimeInterval(3_600)

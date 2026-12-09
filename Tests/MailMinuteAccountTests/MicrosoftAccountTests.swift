@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import PostfachAccount
+@testable import MailMinuteAccount
 
 private final class TestStore: RefreshTokenStore, @unchecked Sendable {
     private let lock = NSLock()

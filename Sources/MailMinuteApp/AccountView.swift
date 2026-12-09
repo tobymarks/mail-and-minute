@@ -1,5 +1,5 @@
 import SwiftUI
-import PostfachAccount
+import MailMinuteAccount
 
 @MainActor @Observable
 private final class SignInProgress {

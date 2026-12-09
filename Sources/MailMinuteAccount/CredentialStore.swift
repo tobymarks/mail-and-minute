@@ -11,6 +11,7 @@ protocol RefreshTokenStore: Sendable {
 struct KeychainTokenStore: RefreshTokenStore {
     let account: String
 
+    // The original service name also identifies credentials saved before the app was renamed.
     private var query: [CFString: Any] {
         [kSecClass: kSecClassGenericPassword,
          kSecAttrService: "Postfach.Microsoft365.RefreshToken",

@@ -2,21 +2,21 @@
 import PackageDescription
 
 let package = Package(
-    name: "Postfach",
+    name: "MailMinute",
     defaultLocalization: "de",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "Postfach", targets: ["PostfachApp"])],
+    products: [.executable(name: "MailMinute", targets: ["MailMinuteApp"])],
     targets: [
-        .target(name: "PostfachAccount"),
-        .target(name: "PostfachMail"),
-        .target(name: "PostfachCalendar"),
+        .target(name: "MailMinuteAccount"),
+        .target(name: "MailMinuteMail"),
+        .target(name: "MailMinuteCalendar"),
         .executableTarget(
-            name: "PostfachApp",
-            dependencies: ["PostfachAccount", "PostfachMail", "PostfachCalendar"]
+            name: "MailMinuteApp",
+            dependencies: ["MailMinuteAccount", "MailMinuteMail", "MailMinuteCalendar"]
         ),
-        .testTarget(name: "PostfachAccountTests", dependencies: ["PostfachAccount"]),
-        .testTarget(name: "PostfachMailTests", dependencies: ["PostfachMail"]),
-        .testTarget(name: "PostfachCalendarTests", dependencies: ["PostfachCalendar"]),
-        .testTarget(name: "PostfachAppTests", dependencies: ["PostfachApp"])
+        .testTarget(name: "MailMinuteAccountTests", dependencies: ["MailMinuteAccount"]),
+        .testTarget(name: "MailMinuteMailTests", dependencies: ["MailMinuteMail"]),
+        .testTarget(name: "MailMinuteCalendarTests", dependencies: ["MailMinuteCalendar"]),
+        .testTarget(name: "MailMinuteAppTests", dependencies: ["MailMinuteApp"])
     ]
 )

@@ -1,6 +1,6 @@
 import SwiftUI
-import PostfachCalendar
-import PostfachMail
+import MailMinuteCalendar
+import MailMinuteMail
 
 enum Editor: Identifiable {
     case message(MailDetail?), meeting, account
@@ -46,7 +46,7 @@ struct WorkspaceView: View {
                     .contentShape(Rectangle()).padding(14)
                 }.buttonStyle(.plain)
             }
-            .navigationTitle("Postfach")
+            .navigationTitle("Mail & Minute")
             .navigationSplitViewColumnWidth(min: 155, ideal: 182, max: 250)
         } content: {
             if model.section == .inbox {
@@ -105,7 +105,7 @@ struct WorkspaceView: View {
             case .account: AccountView(model: model)
             }
         }
-        .alert("Postfach", isPresented: Binding(get: { model.notice != nil && editor == nil }, set: { if !$0 { model.notice = nil } })) {
+        .alert("Mail & Minute", isPresented: Binding(get: { model.notice != nil && editor == nil }, set: { if !$0 { model.notice = nil } })) {
             Button("OK") { model.notice = nil }
         } message: { Text(model.notice ?? "") }
         .task { await model.restore() }

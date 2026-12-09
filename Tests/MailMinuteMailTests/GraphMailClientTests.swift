@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import PostfachMail
+import MailMinuteMail
 
 struct GraphMailClientTests {
     // Both Graph timestamp precisions occur in real mailboxes.

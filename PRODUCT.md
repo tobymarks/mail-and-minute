@@ -1,6 +1,6 @@
-# Postfach for Mac
+# Mail & Minute for Mac
 
-Postfach is a native macOS client for people who use an Exchange Online mailbox throughout the working day. The initial workflow is to read and reply to a message, switch to the calendar, find a time for a room, and send a meeting invitation.
+Mail & Minute is a native macOS client for people who use an Exchange Online mailbox throughout the working day. The initial workflow is to read and reply to a message, switch to the calendar, find a time for a room, and send a meeting invitation.
 
 ## First milestone
 

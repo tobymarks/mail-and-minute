@@ -1,8 +1,8 @@
 import Foundation
 import Observation
-import PostfachAccount
-import PostfachCalendar
-import PostfachMail
+import MailMinuteAccount
+import MailMinuteCalendar
+import MailMinuteMail
 
 enum SectionChoice: String, CaseIterable, Identifiable {
     case inbox = "Posteingang"
@@ -11,7 +11,7 @@ enum SectionChoice: String, CaseIterable, Identifiable {
     var symbol: String { self == .inbox ? "tray" : "calendar" }
 }
 
-enum PostfachError: LocalizedError {
+enum WorkspaceError: LocalizedError {
     case sessionChanged
     var errorDescription: String? { "Das Konto wurde gewechselt. Bitte öffne den Vorgang erneut." }
 }
@@ -197,7 +197,7 @@ final class Workspace {
                 try await client.send(to: recipients, subject: subject, body: body)
             }
         }
-        guard session == original else { throw PostfachError.sessionChanged }
+        guard session == original else { throw WorkspaceError.sessionChanged }
     }
 
     func availability(room: String, start: Date, end: Date) async throws -> RoomAvailability {
@@ -224,7 +224,7 @@ final class Workspace {
                                      organizer: "Demokonto", guests: draft.attendees, notesPreview: draft.notes)
             sampleEvents.append(newEvent)
         }
-        guard original == session else { throw PostfachError.sessionChanged }
+        guard original == session else { throw WorkspaceError.sessionChanged }
         section = .calendar
         week = newEvent.start
         // A successful POST is authoritative even when a subsequent calendar read is offline.
@@ -241,7 +241,7 @@ final class Workspace {
         let original = session
         if let account {
             try await CalendarGraphClient(send: account.send).respond(to: event.id, with: response)
-            guard original == session else { throw PostfachError.sessionChanged }
+            guard original == session else { throw WorkspaceError.sessionChanged }
             loadedWeek = nil
             if section == .calendar { await load(force: true) }
         } else {

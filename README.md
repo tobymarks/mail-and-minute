@@ -1,17 +1,19 @@
-# Postfach for Mac
+# Mail & Minute for Mac
 
 An open-source native macOS mail and calendar client for Microsoft 365. The developer preview opens with a German-language demo inbox. Read a message, reply, then switch to the calendar and request a room. Connecting an Exchange Online work or school account enables the same workflows against Microsoft Graph.
 
 ## Run on your Mac
 
-You need macOS 14 or later and a Swift 6 toolchain with the macOS SDK (Xcode 16 or newer). From the repository directory, run:
+You need macOS 14 or later and a Swift 6 toolchain with the macOS SDK (Xcode 16 or newer). Clone the repository and build the app.
 
 ```sh
+git clone https://github.com/tobymarks/mail-and-minute.git
+cd mail-and-minute
 ./Scripts/build-app.sh
-open .build/Postfach.app
+open '.build/Mail & Minute.app'
 ```
 
-Open `Package.swift` in Xcode to work on the project. Run `swift test` for offline tests. The packaging script produces a locally signed app for the Mac that builds it. A downloadable notarized release is a later milestone.
+Open `Package.swift` in Xcode to work on the project. Its SwiftPM executable product is `MailMinute`. Run `swift test` for offline tests. The packaging script produces a locally signed app for the Mac that builds it. A downloadable notarized release is a later milestone.
 
 ## Try it in two minutes
 
@@ -28,8 +30,8 @@ Use a work or school account with an Exchange Online mailbox in the worldwide Mi
 
 1. In the Microsoft Entra admin center, open **App registrations → New registration**. Select the supported organizational account type for your installation. Record the **Application (client) ID** and, for a single-tenant registration, the **Directory (tenant) ID**.
 2. Under **Authentication**, enable **Allow public client flows**. The preview uses device authorization. It needs the public client ID only.
-3. Under **API permissions**, configure delegated Microsoft Graph permissions `Mail.Read`, `Mail.Send` and `Calendars.ReadWrite`. Postfach also requests `offline_access` to renew the user's session. Tenant policy determines whether an administrator must consent or approve sign-in.
-4. In Postfach, choose **Demokonto → Konto verbinden** using the account button at the bottom of the sidebar. Enter the client ID. Enter the directory ID for a single-tenant app, or leave it empty for a multitenant registration. Start sign-in, open the Microsoft page presented by the app and enter the displayed code there.
+3. Under **API permissions**, configure delegated Microsoft Graph permissions `Mail.Read`, `Mail.Send` and `Calendars.ReadWrite`. Mail & Minute also requests `offline_access` to renew the user's session. Tenant policy determines whether an administrator must consent or approve sign-in.
+4. In Mail & Minute, choose **Demokonto → Konto verbinden** using the account button at the bottom of the sidebar. Enter the client ID. Enter the directory ID for a single-tenant app, or leave it empty for a multitenant registration. Start sign-in, open the Microsoft page presented by the app and enter the displayed code there.
 5. The inbox switches to live data after sign-in. Sending a message, replying to an invitation or inviting a room now acts on the signed-in mailbox. Use a test recipient and a test room for the first run. **Konto verwalten → Abmelden** removes the local session.
 
 Device authorization can be blocked by an organization's Conditional Access policy. A registered desktop app with system-browser authentication is on the beta roadmap. [Microsoft device authorization](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code) · [Conditional Access authentication flows](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-authentication-flows)
@@ -38,10 +40,10 @@ Device authorization can be blocked by an organization's Conditional Access poli
 
 | Module | Responsibility |
 | --- | --- |
-| PostfachApp | SwiftUI workspace, AppKit lifecycle, compose and scheduling forms, in-memory state, synthetic demo |
-| PostfachAccount | Delegated sign-in, Keychain refresh token storage and authenticated HTTPS transport |
-| PostfachMail | Inbox paging, on-demand plain-text messages, compose and threaded replies |
-| PostfachCalendar | Agenda, invitations, room schedule checks, resource responses and RSVP |
+| MailMinuteApp | SwiftUI workspace, AppKit lifecycle, compose and scheduling forms, in-memory state, synthetic demo |
+| MailMinuteAccount | Delegated sign-in, Keychain refresh token storage and authenticated HTTPS transport |
+| MailMinuteMail | Inbox paging, on-demand plain-text messages, compose and threaded replies |
+| MailMinuteCalendar | Agenda, invitations, room schedule checks, resource responses and RSVP |
 
 The preview has a single inbox and default calendar. Persistent offline storage, attachments, other mail folders, full-text search, directory-based room selection, event editing, and signed public distribution are planned. The app talks directly to Microsoft. Tests use synthetic data and exercise protocol behavior locally. Real delivery, room processing and tenant-specific consent still require a test in a configured tenant. [Product decisions and roadmap](PRODUCT.md) · [Contributing](CONTRIBUTING.md)
 
