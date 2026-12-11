@@ -16,4 +16,4 @@ To report a mail or calendar bug, use synthetic names, addresses, message bodies
 - Design an attachment list with a synthetic Graph fixture and a deliberate download action.
 - Prototype a repeatable startup and scroll benchmark using a generated mailbox.
 
-For live validation, use a test tenant. Send a message to another test mailbox and reply from it. Create a meeting with a resource mailbox, check delivery and refresh after Exchange processes the room. Record the expected and observed behavior, including a declined room request and a timezone boundary.
+For live validation, use a test tenant with your own app registration. Send a message to another test mailbox and reply from it. Create a meeting with a resource mailbox, check delivery and refresh after Exchange processes the room. Record the expected and observed behavior, including a declined room request and a timezone boundary. [Register your own app](docs/microsoft-365.md#use-your-own-registration)

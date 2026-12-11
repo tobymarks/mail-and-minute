@@ -4,8 +4,8 @@
     <key>CFBundleDevelopmentRegion</key><string>de</string>
     <key>CFBundleExecutable</key><string>MailMinute</string>
     <key>CFBundleIconFile</key><string>MailMinute.icns</string>
-    <!-- Preserve the preferences domain used by the first developer preview. -->
-    <key>CFBundleIdentifier</key><string>org.postfach-mac.Postfach</string>
+    <!-- Part of the Microsoft redirect URI msauth.org.mailminute.app://auth. Change both together. -->
+    <key>CFBundleIdentifier</key><string>org.mailminute.app</string>
     <key>CFBundleName</key><string>Mail &amp; Minute</string>
     <key>CFBundleDisplayName</key><string>Mail &amp; Minute</string>
     <key>CFBundlePackageType</key><string>APPL</string>

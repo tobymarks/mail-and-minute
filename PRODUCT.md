@@ -11,7 +11,7 @@ Mail & Minute is a native macOS client for people who use an Exchange Online mai
 
 ## Technology decisions
 
-Swift 6, SwiftUI, AppKit for the application lifecycle, URLSession and macOS Keychain. Microsoft Graph v1.0 supplies the Exchange semantics. One native executable and four Swift modules keep the startup path small. The Mac talks directly to Microsoft. Initial platform assumptions are macOS 14+, one work or school account, Exchange Online in Microsoft's global cloud and a German interface.
+Swift 6, SwiftUI, AppKit for the application lifecycle, URLSession and macOS Keychain. Microsoft Graph v1.0 supplies the Exchange semantics. Sign-in uses the OAuth 2.0 authorization code flow with PKCE in the macOS web authentication session and a multitenant registration owned by the project, as other mail clients with their own Microsoft registration do. MSAL with Microsoft's broker remains an option if device-bound Conditional Access requires it. One native executable and four Swift modules keep the startup path small. The Mac talks directly to Microsoft. Initial platform assumptions are macOS 14+, one work or school account, Exchange Online in Microsoft's global cloud and a German interface.
 
 ## Roadmap
 
@@ -21,7 +21,7 @@ Swift 6, SwiftUI, AppKit for the application lifecycle, URLSession and macOS Key
 | Offline inbox (implemented) | Per-session SQLite summaries, previously opened bodies, FTS5 search and Graph inbox delta | Restart offline, find a message by body text, resume an interrupted refresh and remove deleted messages. |
 | Daily mail | Drafts, attachments, archive and sent mail; extend delta tracking to additional folders | A draft survives restart. Moving a message updates both affected folders. |
 | Daily calendar | Day/week grid, edit/cancel, time zones, series and exceptions, room directory and attendee availability | Rescheduling a recurring occurrence updates the correct guests and room. Surface conflicts, declines and policy limits. |
-| Public beta | System-browser sign-in with MSAL, managed-tenant testing, signed and notarized builds, accessibility and performance regression checks | Two independent tenants complete the workflow. VoiceOver and keyboard-only use cover compose, scheduling and account recovery. |
+| Public beta | Published multitenant registration (browser sign-in implemented), verified publisher, managed-tenant testing including Conditional Access, signed and notarized builds, accessibility and performance regression checks | Two independent tenants complete the workflow. VoiceOver and keyboard-only use cover compose, scheduling and account recovery. |
 
 The store benchmark uses a generated 10,000-message inbox. Run `MAIL_MINUTE_BENCHMARK=1 swift test -c release --filter warmOpenAndSearchTenThousandMessages`. In a local release build on an Apple M3 with macOS 27.2.1 and Swift 6.4.2, the median of 21 samples with a warm filesystem cache was 2.6 ms to reopen the database and read the first 50 summaries, and 0.35 ms to run a prefix search and read its first 50 matches. Full application startup, peak memory and scroll responsiveness are separate measurements still to collect.
 

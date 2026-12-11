@@ -4,7 +4,6 @@ import Foundation
 public actor MicrosoftAccount {
     private let identity: MicrosoftIdentity
     private let store: any SessionStore
-    private let sleep: @Sendable (TimeInterval) async throws -> Void
     private var access: (value: String, expiry: Date)?
     private var refresh: Task<String, Error>?
     private var boundNamespace: UUID?
@@ -13,16 +12,12 @@ public actor MicrosoftAccount {
 
     public init(clientID: String, tenantID: String = "organizations") throws {
         let identity = try MicrosoftIdentity(clientID: clientID, tenantID: tenantID, http: .live)
-        self.init(identity: identity,
-                  store: KeychainTokenStore(account: "\(identity.tenantID)/\(identity.clientID)"),
-                  sleep: { try await Task.sleep(for: .seconds($0)) })
+        self.init(identity: identity, store: KeychainTokenStore(account: "\(identity.tenantID)/\(identity.clientID)"))
     }
 
-    init(identity: MicrosoftIdentity, store: any SessionStore,
-         sleep: @escaping @Sendable (TimeInterval) async throws -> Void) {
+    init(identity: MicrosoftIdentity, store: any SessionStore) {
         self.identity = identity
         self.store = store
-        self.sleep = sleep
     }
 
     public func hasStoredSession() throws -> Bool { try cacheNamespace() != nil }
@@ -38,40 +33,26 @@ public actor MicrosoftAccount {
         return stored
     }
 
-    public func signIn(onChallenge: @Sendable (DeviceChallenge) async -> Void) async throws {
+    /// Signs in on Microsoft's own page. `present` shows `url` in a browser session and returns the callback URL
+    /// whose scheme is `callbackScheme`. Returns the account's sign-in name when Microsoft reports one.
+    public func signIn(present: @Sendable (_ url: URL, _ callbackScheme: String) async throws -> URL) async throws -> String? {
         let attempt = UUID()
         signInAttempt = attempt
+        let authorization = identity.authorization()
+        let callback = try await present(authorization.url, MicrosoftRegistration.callbackScheme)
+        try checkAttempt(attempt)
         do {
-            let device: DeviceAuthorization = try await identity.request("devicecode", ["scope": MicrosoftIdentity.scopes])
+            let code = try identity.code(from: callback, for: authorization)
+            let token: TokenResponse = try await identity.request("token", [
+                "grant_type": "authorization_code", "code": code, "code_verifier": authorization.verifier,
+                "redirect_uri": MicrosoftRegistration.redirectURI, "scope": MicrosoftIdentity.scopes,
+            ])
             try checkAttempt(attempt)
-            let challenge = try device.challenge()
-            await onChallenge(challenge)
-            var interval = TimeInterval(max(1, device.interval ?? 5))
-            while true {
-                try checkAttempt(attempt)
-                let remaining = challenge.expiresAt.timeIntervalSinceNow
-                guard remaining > 0 else { throw AccountError.deviceCodeExpired }
-                try await sleep(min(interval, remaining))
-                try checkAttempt(attempt)
-                guard Date() < challenge.expiresAt else { throw AccountError.deviceCodeExpired }
-                do {
-                    let token: TokenResponse = try await identity.request("token", [
-                        "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": device.device_code,
-                    ])
-                    try checkAttempt(attempt)
-                    try commit(token, previous: nil)
-                    sessionID = UUID()
-                    refresh?.cancel()
-                    refresh = nil
-                    return
-                } catch let failure as IdentityFailure where failure.error == "authorization_pending" {
-                    continue
-                } catch let failure as IdentityFailure where failure.error == "slow_down" {
-                    interval += 5
-                } catch let error as URLError where error.code == .timedOut {
-                    interval *= 2
-                }
-            }
+            try commit(token, previous: nil)
+            sessionID = UUID()
+            refresh?.cancel()
+            refresh = nil
+            return token.username
         } catch let failure as IdentityFailure {
             throw failure.accountError
         }
