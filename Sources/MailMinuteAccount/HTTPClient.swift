@@ -32,8 +32,8 @@ public enum AccountError: LocalizedError, Equatable {
     case signInRequired
     case invalidDestination
     case invalidResponse
-    case deviceCodeExpired
     case declined
+    case adminApprovalRequired
     case policyBlocked
     case configurationRejected
     case oauth(String)
@@ -51,14 +51,14 @@ public enum AccountError: LocalizedError, Equatable {
             return "Die Zieladresse für Microsoft Graph ist ungültig."
         case .invalidResponse:
             return "Microsoft hat eine unerwartete Antwort geliefert."
-        case .deviceCodeExpired:
-            return "Der Anmeldecode ist abgelaufen. Starte die Anmeldung erneut."
         case .declined:
             return "Die Microsoft-Anmeldung wurde abgelehnt."
+        case .adminApprovalRequired:
+            return "Deine Organisation muss Mail & Minute einmalig freigeben. Ein Administrator kann das über den Freigabe-Link erledigen."
         case .policyBlocked:
-            return "Eine Richtlinie deiner Organisation blockiert die Anmeldung. Frage deine IT nach der Freigabe für diese App und die Gerätecode-Anmeldung."
+            return "Eine Richtlinie deiner Organisation blockiert die Anmeldung. Frage deine IT, ob Mail & Minute auf diesem Mac zugelassen ist."
         case .configurationRejected:
-            return "Prüfe Anwendungs-ID, Mandant und die Einstellung „Öffentliche Clientflows zulassen“ in der Entra-App-Registrierung."
+            return "Microsoft lehnt die App-Registrierung ab. Prüfe Anwendungs-ID, Mandant, API-Berechtigungen und die Umleitungs-URI \(MicrosoftRegistration.redirectURI)."
         case .oauth(let code):
             return "Microsoft hat die Anmeldung mit dem Fehler „\(code)“ beendet."
         case .keychain(let status):

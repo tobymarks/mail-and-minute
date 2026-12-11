@@ -32,24 +32,22 @@ The first sync downloads inbox summaries in pages. Later syncs apply additions, 
 
 Live mail is stored in a user-private directory under `~/Library/Application Support/Mail & Minute/MailCache/` and excluded from normal macOS backups. The SQLite database stores mail as readable data for the signed-in macOS user. The refresh token stays in Keychain. Signing out removes the current mailbox cache and its search index. Each interactive sign-in starts a separate cache, including two sign-ins using the same Entra registration.
 
-## Connect a development tenant
+## Connect Microsoft 365
 
-Use a work or school account with an Exchange Online mailbox in the worldwide Microsoft cloud.
+Use a work or school account with an Exchange Online mailbox in Microsoft's worldwide cloud.
 
-1. In the Microsoft Entra admin center, open **App registrations → New registration**. Select the supported organizational account type for your installation. Record the **Application (client) ID** and, for a single-tenant registration, the **Directory (tenant) ID**.
-2. Under **Authentication**, enable **Allow public client flows**. The preview uses device authorization. It needs the public client ID only.
-3. Under **API permissions**, configure delegated Microsoft Graph permissions `Mail.Read`, `Mail.Send` and `Calendars.ReadWrite`. Mail & Minute also requests `offline_access` to renew the user's session. Tenant policy determines whether an administrator must consent or approve sign-in.
-4. In Mail & Minute, choose **Demokonto → Konto verbinden** using the account button at the bottom of the sidebar. Enter the client ID. Enter the directory ID for a single-tenant app, or leave it empty for a multitenant registration. Start sign-in, open the Microsoft page presented by the app and enter the displayed code there.
-5. The inbox switches to live data after sign-in. Sending a message, replying to an invitation or inviting a room now acts on the signed-in mailbox. Use a test recipient and a test room for the first run. **Konto verwalten → Abmelden** removes the local session.
+1. Choose **Demokonto → Konto verbinden** at the bottom of the sidebar, then **Mit Microsoft anmelden**. Microsoft's sign-in page opens in a browser window provided by macOS. Password and multifactor prompts stay with Microsoft.
+2. If your organization requires an administrator's approval, Microsoft refuses the first sign-in. Mail & Minute then offers an approval link for your IT. [Information for IT administrators](docs/microsoft-365.md#for-it-administrators)
+3. The inbox switches to live data after sign-in. Sending a message, replying to an invitation or inviting a room now acts on the signed-in mailbox. Use a test recipient and a test room for the first run. **Konto verwalten → Abmelden** removes the local session.
 
-Device authorization can be blocked by an organization's Conditional Access policy. A registered desktop app with system-browser authentication is on the beta roadmap. [Microsoft device authorization](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code) · [Conditional Access authentication flows](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-authentication-flows)
+The project's Microsoft registration is being set up. Until the app ships with its client ID, sign in through an app registration in your own tenant. [Register your own app](docs/microsoft-365.md#use-your-own-registration) · [Permissions and sign-in flow](docs/microsoft-365.md)
 
 ## Architecture and project status
 
 | Module | Responsibility |
 | --- | --- |
 | MailMinuteApp | SwiftUI workspace, AppKit lifecycle, compose and scheduling forms, in-memory state, synthetic demo |
-| MailMinuteAccount | Delegated sign-in, Keychain refresh token storage and authenticated HTTPS transport |
+| MailMinuteAccount | Browser sign-in with PKCE, Keychain refresh token storage and authenticated HTTPS transport |
 | MailMinuteMail | Inbox delta pages, on-demand plain-text messages, compose and threaded replies |
 | MailMinuteStore | Per-session SQLite inbox, FTS5 search, cached bodies and atomic sync checkpoints |
 | MailMinuteCalendar | Agenda, invitations, room schedule checks, resource responses and RSVP |

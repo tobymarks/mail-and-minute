@@ -31,6 +31,8 @@ final class Workspace {
     private(set) var loading = false
     private(set) var session = UUID()
     private(set) var isConnected = false
+    /// The sign-in name Microsoft reported for the connected account.
+    private(set) var username: String?
     var isDemo: Bool { !isConnected }
     var calendar = Calendar.autoupdatingCurrent
     @ObservationIgnored private var account: MicrosoftAccount?
@@ -40,6 +42,7 @@ final class Workspace {
     @ObservationIgnored private let defaults: UserDefaults
     static let clientKey = "account.client"
     static let tenantKey = "account.tenant"
+    static let usernameKey = "account.username"
     // This hint is only used to erase an orphaned directory. The Keychain authorizes opening it.
     private static let cleanupKey = "account.cacheDirectory"
 
@@ -82,19 +85,20 @@ final class Workspace {
                 let candidate = try MicrosoftAccount(clientID: client, tenantID: tenant)
                 if let namespace = try await candidate.cacheNamespace() {
                     try await connect(candidate, namespace: namespace)
+                    username = defaults.string(forKey: Self.usernameKey)
                     return
                 }
             }
             try await removeOrphanedCache(except: nil)
-            defaults.removeObject(forKey: Self.clientKey)
-            defaults.removeObject(forKey: Self.tenantKey)
+            forgetRegistration()
         } catch { notice = error.localizedDescription }
         if restoring { useDemo() }
     }
 
-    func signIn(client: String, tenant: String, onChallenge: @Sendable @escaping (DeviceChallenge) async -> Void) async throws {
+    /// `present` shows Microsoft's sign-in page and returns its callback URL, as described by `MicrosoftAccount.signIn`.
+    func signIn(client: String, tenant: String, present: @Sendable (URL, String) async throws -> URL) async throws {
         let candidate = try MicrosoftAccount(clientID: client, tenantID: tenant)
-        try await candidate.signIn(onChallenge: onChallenge)
+        let name = try await candidate.signIn(present: present)
         guard let namespace = try await candidate.cacheNamespace() else { throw AccountError.signInRequired }
         do {
             try await connect(candidate, namespace: namespace)
@@ -106,6 +110,14 @@ final class Workspace {
         }
         defaults.set(client, forKey: Self.clientKey)
         defaults.set(tenant, forKey: Self.tenantKey)
+        defaults.set(name, forKey: Self.usernameKey)
+        username = name
+    }
+
+    private func forgetRegistration() {
+        defaults.removeObject(forKey: Self.clientKey)
+        defaults.removeObject(forKey: Self.tenantKey)
+        defaults.removeObject(forKey: Self.usernameKey)
     }
 
     private func connect(_ candidate: MicrosoftAccount, namespace: UUID) async throws {
@@ -135,8 +147,7 @@ final class Workspace {
         try await account.signOut()
         let previous = inbox
         let cleanup = defaults.string(forKey: Self.cleanupKey)
-        defaults.removeObject(forKey: Self.clientKey)
-        defaults.removeObject(forKey: Self.tenantKey)
+        forgetRegistration()
         useDemo()
         try await previous.purge()
         if defaults.string(forKey: Self.cleanupKey) == cleanup { defaults.removeObject(forKey: Self.cleanupKey) }
@@ -154,6 +165,7 @@ final class Workspace {
         account = next
         inbox = newInbox
         isConnected = next != nil
+        username = nil
         session = UUID()
         listRequest = UUID()
         loadedWeek = nil
